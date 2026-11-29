@@ -1568,3 +1568,25 @@
 .awakened-dreaming .ad-badge-bulan.over .ad-bulan-val b { color: #c0392b; }
 .awakened-dreaming .ad-badge-bulan.over .ad-badge-label { color: #9e2b23; }
 .awakened-dreaming .ad-bulan-limit-ro { font-family: var(--ad-caps); font-size: 14px; font-weight: 700; }
+
+/* ---------- v1.19: weapon damage modes ---------- */
+.awakened-dreaming .ad-dmg-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.awakened-dreaming .ad-dmg { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px; border-radius: 9px; border: 1px solid var(--ad-gold-faint); background: #fffaf0; font-size: 12.5px; white-space: nowrap; color: var(--ad-ink); font-style: normal; }
+.awakened-dreaming .ad-dmg em { font-style: italic; color: var(--ad-ink-soft); font-size: 11.5px; }
+.awakened-dreaming .ad-dmg b { font-family: var(--ad-caps); color: var(--ad-crimson); }
+.awakened-dreaming .ad-dmg.switch { cursor: pointer; opacity: .6; }
+.awakened-dreaming .ad-dmg.switch:hover { opacity: 1; border-color: var(--ad-gold); }
+.awakened-dreaming .ad-dmg.on { opacity: 1; border-color: var(--ad-crimson); box-shadow: inset 0 0 0 1px var(--ad-crimson); }
+.awakened-dreaming .ad-dmg-roll { color: var(--ad-gold); font-size: 11px; margin-left: 2px; }
+.awakened-dreaming .ad-dmg-roll:hover { color: var(--ad-crimson); text-shadow: none; }
+.awakened-dreaming .ad-slot-dmg { margin-top: 3px; }
+.awakened-dreaming li.item > .item-quantity.ad-dmg-col { flex: 0 0 auto; max-width: 220px; text-align: right; }
+.ad-dmg-editor .ad-dmg-head, .ad-dmg-editor .ad-dmg-row { display: grid; grid-template-columns: 22px 1.3fr 0.8fr 1.1fr; gap: 5px; align-items: center; }
+.ad-dmg-editor .ad-dmg-head span { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #5e4a39; }
+.ad-dmg-editor .ad-dmg-row { margin: 3px 0; }
+.ad-dmg-editor .ad-dmg-row input[type=text], .ad-dmg-editor .ad-dmg-row select { height: 24px; font-size: 13px; }
+.ad-dmg-editor .ad-dmg-value { text-align: center; font-weight: 700; }
+.ad-dmg-editor .ad-dmg-value.bad { border-color: #9e2b23; background: #fbefe9; }
+.ad-dmg-editor .ad-dmg-two { display: flex; align-items: center; gap: 5px; margin: 4px 0 2px; font-size: 13px; }
+.ad-dmg-editor .ad-dmg-use { display: flex; justify-content: center; }
+.awakened-dreaming .ad-dmg b { font-family: var(--ad-serif); font-weight: 700; font-size: 13.5px; }

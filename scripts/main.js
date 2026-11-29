@@ -497,6 +497,153 @@ async function moveItemKind(actor, item) {
   created.sheet?.render(true);
 }
 
+/* Weapon damage: a weapon can have one or two ways to use it (e.g. one-handed / two-handed),
+   each with flat damage (4) or dice (1d6, 2d4, 1d8+1) and its own weight. The way in use is
+   copied to the Cypher System's own damage and weapon-type fields (dice count as 0 there). */
+const WEAPON_TYPES = ["light weapon", "medium weapon", "heavy weapon", "artifact", "special ability", "n/a"];
+const WEAPON_TYPE_LABEL = {"light weapon": "CYPHERSYSTEM.LightWeapon", "medium weapon": "CYPHERSYSTEM.MediumWeapon",
+  "heavy weapon": "CYPHERSYSTEM.HeavyWeapon", "artifact": "CYPHERSYSTEM.Artifact", "special ability": "CYPHERSYSTEM.SpecialAbility", "n/a": "CYPHERSYSTEM.n/a"};
+const WEAPON_SHORT = {"light weapon": "AWAKENED.WLight", "medium weapon": "AWAKENED.WMedium", "heavy weapon": "AWAKENED.WHeavy"};
+
+function normalizeDamage(text) {
+  return String(text ?? "").replace(/\s+/g, "").replace(/D/g, "d");
+}
+/** "4" is flat; "1d6", "2d4+1", "1d6+1d4" are dice; anything else is invalid. */
+function parseDamage(text) {
+  const t = normalizeDamage(text);
+  if (/^\d+$/.test(t)) return {valid: true, flat: Number(t), dice: null, text: t};
+  if (/^(\d*d\d+|\d+)([+-](\d*d\d+|\d+))*$/.test(t) && /d/.test(t)) return {valid: true, flat: null, dice: t, text: t};
+  return {valid: false, flat: null, dice: null, text: t};
+}
+function weaponModes(item) {
+  const f = item?.flags?.[MODULE_ID]?.damage;
+  if (f && Array.isArray(f.modes) && f.modes.length) {
+    const modes = f.modes.slice(0, 2).map(m => ({label: m.label ?? "", value: normalizeDamage(m.value ?? "0") || "0", type: m.type || item.system?.basic?.type || "light weapon"}));
+    const active = Math.min(Math.max(Number(f.active) || 0, 0), modes.length - 1);
+    return {modes, active};
+  }
+  return {modes: [{label: "", value: String(item?.system?.basic?.damage ?? 0), type: item?.system?.basic?.type || "light weapon"}], active: 0};
+}
+/** Update data for a weapon's modes, keeping the Cypher System's own fields in step. */
+function weaponUpdate(modes, active) {
+  const m = modes[active] ?? modes[0];
+  const p = parseDamage(m.value);
+  return {
+    [`flags.${MODULE_ID}.damage`]: {modes, active},
+    "system.basic.damage": p.flat ?? 0,
+    "system.basic.type": m.type
+  };
+}
+function modeName(m, i, count) {
+  if (m.label) return m.label;
+  if (count > 1) return game.i18n.localize(WEAPON_SHORT[m.type] ?? WEAPON_TYPE_LABEL[m.type] ?? "") || `#${i + 1}`;
+  return "";
+}
+/** Little damage chips for a weapon: click one to switch to it, click the dice to roll. */
+function damageChipsHTML(item, editable) {
+  const {modes, active} = weaponModes(item);
+  const esc = s => foundry.utils.escapeHTML ? foundry.utils.escapeHTML(s) : String(s);
+  return `<span class="ad-dmg-chips">${modes.map((m, i) => {
+    const p = parseDamage(m.value);
+    const name = modeName(m, i, modes.length);
+    const roll = p.dice ? `<a class="ad-dmg-roll" data-ad-dmg-roll="${i}" data-item-id="${item.id}" title="${game.i18n.format("AWAKENED.RollDamage", {formula: p.dice})}"><i class="fas fa-dice"></i></a>` : "";
+    const cls = `ad-dmg ${modes.length > 1 && i === active ? "on" : ""} ${modes.length > 1 && editable ? "switch" : ""}`;
+    const sw = modes.length > 1 && editable && i !== active ? `data-ad-dmg-mode="${i}" data-item-id="${item.id}" title="${game.i18n.localize("AWAKENED.SwitchMode")}"` : "";
+    return `<span class="${cls}" ${sw}>${name ? `<em>${esc(name)}</em> ` : ""}<b>${esc(p.valid ? p.text : m.value)}</b>${roll}</span>`;
+  }).join("")}</span>`;
+}
+async function rollWeaponDamage(actor, item, i) {
+  const {modes} = weaponModes(item);
+  const m = modes[i];
+  const p = parseDamage(m?.value);
+  if (!p.dice) return;
+  const name = modeName(m, i, modes.length);
+  const roll = new Roll(p.dice);
+  await roll.toMessage({speaker: ChatMessage.getSpeaker({actor}),
+    flavor: game.i18n.format("AWAKENED.DamageRollFlavor", {item: item.name, mode: name ? ` (${name})` : ""})});
+}
+function bindDamageChips(root, actor) {
+  root.find("[data-ad-dmg-mode]").off("click.ad").on("click.ad", ev => {
+    ev.preventDefault(); ev.stopPropagation();
+    const item = actor.items.get(ev.currentTarget.dataset.itemId);
+    if (!item) return;
+    const {modes} = weaponModes(item);
+    item.update(weaponUpdate(modes, Number(ev.currentTarget.dataset.adDmgMode) || 0));
+  });
+  root.find("[data-ad-dmg-roll]").off("click.ad").on("click.ad", ev => {
+    ev.preventDefault(); ev.stopPropagation();
+    const item = actor.items.get(ev.currentTarget.dataset.itemId);
+    if (item) rollWeaponDamage(actor, item, Number(ev.currentTarget.dataset.adDmgRoll) || 0);
+  });
+}
+
+/* Weapon windows: the Damage box replaces the Cypher System's single Damage and Type fields. */
+Hooks.on("renderItemSheet", (app, html) => {
+  const item = app.document ?? app.item ?? app.object;
+  if (item?.type !== "attack") return;
+  const $html = html instanceof jQuery ? html : $(html);
+  if ($html.find(".ad-dmg-editor").length) return;
+  const dmgInput = $html.find('input[name="system.basic.damage"]');
+  const typeSelect = $html.find('select[name="system.basic.type"]');
+  dmgInput.closest(".resource").remove();
+  typeSelect.closest(".resource").remove();
+  $html.find(".resources.grid-3col").removeClass("grid-3col").addClass("grid-1col");
+  const anchor = $html.find("header.sheet-header .header-fields").first();
+  const target = anchor.length ? anchor : $html.find(".sheet-header").first();
+  if (!target.length) return;
+  const disabled = app.isEditable === false ? "disabled" : "";
+  const {modes, active} = weaponModes(item);
+  const two = modes.length > 1;
+  const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const typeOptions = sel => WEAPON_TYPES.map(t => `<option value="${t}" ${t === sel ? "selected" : ""}>${game.i18n.localize(WEAPON_TYPE_LABEL[t])}</option>`).join("");
+  const row = (m, i) => `<div class="ad-dmg-row" data-mode="${i}">
+      <label class="ad-dmg-use" title="${game.i18n.localize("AWAKENED.InUse")}"><input type="radio" name="adDmgActive-${item.id}" value="${i}" ${i === active ? "checked" : ""} ${two ? "" : "disabled"} ${disabled}/></label>
+      <input type="text" class="ad-dmg-label" value="${esc(m.label)}" placeholder="${game.i18n.localize(i === 0 ? "AWAKENED.ModeLabel1" : "AWAKENED.ModeLabel2")}" ${disabled}/>
+      <input type="text" class="ad-dmg-value" value="${esc(m.value)}" placeholder="4 / 1d6" ${disabled}/>
+      <select class="ad-dmg-type" ${disabled}>${typeOptions(m.type)}</select>
+    </div>`;
+  const shown = two ? modes : [modes[0], {label: "", value: "", type: "heavy weapon"}];
+  const box = $(`<div class="ad-gear-editor ad-dmg-editor">
+      <div class="ad-gear-cap">${game.i18n.localize("AWAKENED.Damage2")}</div>
+      <div class="ad-dmg-head"><span></span><span>${game.i18n.localize("AWAKENED.ModeName")}</span><span>${game.i18n.localize("AWAKENED.DamageCol")}</span><span>${game.i18n.localize("AWAKENED.WeightCol")}</span></div>
+      ${row(shown[0], 0)}
+      <label class="ad-dmg-two"><input type="checkbox" data-ad-dmg-two ${two ? "checked" : ""} ${disabled}/> ${game.i18n.localize("AWAKENED.SecondMode")}</label>
+      <div class="ad-dmg-second" ${two ? "" : "style=\"display:none\""}>${row(shown[1], 1)}</div>
+      <p class="ad-gear-hint">${game.i18n.localize("AWAKENED.DamageHint")}</p>
+    </div>`);
+  target.prepend(box);
+  box.find("input, select").on("click change", ev => ev.stopPropagation());
+  const collect = () => {
+    const rows = box.find(".ad-dmg-row").toArray().slice(0, box.find("[data-ad-dmg-two]").prop("checked") ? 2 : 1);
+    const out = [];
+    for (const el of rows) {
+      const r = $(el);
+      const p = parseDamage(r.find(".ad-dmg-value").val());
+      if (!p.valid) { r.find(".ad-dmg-value").addClass("bad"); ui.notifications?.warn(game.i18n.localize("AWAKENED.DamageInvalid")); return null; }
+      r.find(".ad-dmg-value").removeClass("bad");
+      out.push({label: String(r.find(".ad-dmg-label").val() ?? "").trim(), value: p.text, type: r.find(".ad-dmg-type").val()});
+    }
+    return out;
+  };
+  const save = () => {
+    const list = collect();
+    if (!list) return;
+    let act = Number(box.find(`input[name="adDmgActive-${item.id}"]:checked`).val()) || 0;
+    if (act >= list.length) act = 0;
+    item.update(weaponUpdate(list, act));
+  };
+  box.find(".ad-dmg-label, .ad-dmg-value, .ad-dmg-type, input[type=radio]").on("change", save);
+  box.find("[data-ad-dmg-two]").on("change", ev => {
+    const on = ev.currentTarget.checked;
+    box.find(".ad-dmg-second").toggle(on);
+    box.find(`input[name="adDmgActive-${item.id}"]`).prop("disabled", !on);
+    if (!on) box.find(`input[name="adDmgActive-${item.id}"][value="0"]`).prop("checked", true);
+    const second = box.find('.ad-dmg-row[data-mode="1"] .ad-dmg-value');
+    if (on && !String(second.val()).trim()) { second.trigger("focus"); return; }
+    save();
+  });
+});
+
 /* Item condition: optional HP and charges, and a Broken state (0 HP breaks an item). */
 function itemCond(item) {
   const f = item?.flags?.[MODULE_ID] ?? {};
@@ -559,8 +706,8 @@ function buildGearData(actor) {
       if (cls) meta.push(loc(`AWAKENED.Class${cls[0].toUpperCase()}${cls.slice(1)}`));
     }
     if (item.type === "attack") {
-      const dmg = item.system.basic.damage;
-      if (dmg) meta.push(game.i18n.format("AWAKENED.Damage", {dmg}));
+      const t = WEAPON_SHORT[item.system.basic.type];
+      if (t) meta.push(loc(t));
     }
     if (item.type === "equipment" && Number(item.system.basic.quantity) > 1) meta.push(`× ${item.system.basic.quantity}`);
     const bulan = isBulan(item);
@@ -575,7 +722,8 @@ function buildGearData(actor) {
       ratingShown: item.type === "armor" && rating > 0 && !isBroken(item),
       speedCost: untrainedCost ? cost : 0,
       meta: meta.filter(Boolean).join(" · "),
-      bulan, bulanActive: isBulanActive(item)
+      bulan, bulanActive: isBulanActive(item),
+      dmgHtml: item.type === "attack" ? damageChipsHTML(item, actor.isOwner) : ""
     };
   };
   const slotCss = v => !v ? "empty" : v.broken ? "broken" : v.bulan ? (v.bulanActive ? "bulan" : "bulan-off") : v.ratingShown ? "armor" : "gear";
@@ -1512,6 +1660,15 @@ Hooks.once("setup", () => {
         if (name.length) name.after(el); else $(li).prepend(el);
         if (c.broken) $(li).addClass("ad-item-broken");
       });
+      // Weapons: damage column shows every way to use the weapon, with dice to roll.
+      html.find(".ad-pane-inventory li.item[data-item-id]").each((_, li) => {
+        const item = actor.items.get(li.dataset.itemId);
+        if (item?.type !== "attack") return;
+        const col = $(li).children(".item-quantity").first();
+        if (col.length) col.addClass("ad-dmg-col").html(damageChipsHTML(item, this.isEditable));
+      });
+      bindDamageChips(html, actor);
+
       // Temporary armor (abilities that add armor, spells that reduce it).
       html.find("[data-ad-temp-armor]").on("click", event => {
         event.preventDefault();

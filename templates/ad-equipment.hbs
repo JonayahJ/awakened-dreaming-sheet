@@ -13,6 +13,7 @@
         {{#if slot.item.bulan}}<a class="ad-bul-tog {{#if slot.item.bulanActive}}on{{/if}}" data-ad-bulan-toggle="{{slot.item.id}}" title="{{localize 'AWAKENED.BulanToggleHint'}}"><i class="fa-solid fa-gem"></i> {{#if slot.item.bulanActive}}{{localize 'AWAKENED.BulanActive'}}{{else}}{{localize 'AWAKENED.BulanInactive'}}{{/if}}</a>{{/if}}
       </span>
       <span class="ad-slot-meta">{{#if slot.item.ratingShown}}<b>{{slot.item.rating}}</b>{{/if}} {{slot.item.meta}}{{#if slot.item.speedCost}} · <span class="ad-warn">+{{slot.item.speedCost}} {{localize 'AWAKENED.SpeedCostShort'}}</span>{{/if}}</span>
+      {{#if slot.item.dmgHtml}}<span class="ad-slot-dmg">{{{slot.item.dmgHtml}}}</span>{{/if}}
       {{#if (or slot.item.hp slot.item.charges)}}<span class="ad-slot-counts">{{> adCounters it=slot.item}}</span>{{/if}}
       <span class="ad-slot-x">
         <a data-ad-unslot="{{slot.key}}" data-item-id="{{slot.item.id}}" title="{{localize 'AWAKENED.EmptySlot'}}"><i class="fas fa-xmark"></i></a>
@@ -31,6 +32,7 @@
         {{#if broken}}<span class="ad-broken-tag">{{localize 'AWAKENED.Broken'}}</span>{{/if}}
         {{#if hp}}<span class="ad-chip-count">{{localize 'AWAKENED.HP'}} {{hp.value}}/{{hp.max}}</span>{{/if}}
         {{#if charges}}<span class="ad-chip-count"><i class="fas fa-diamond"></i> {{charges.value}}/{{charges.max}}</span>{{/if}}
+        {{#if dmgHtml}}{{{dmgHtml}}}{{/if}}
         {{#if bulan}}<a class="ad-chip-state" data-ad-bulan-toggle="{{id}}" title="{{localize 'AWAKENED.BulanToggleHint'}}"><i class="{{#if bulanActive}}fa-solid{{else}}fa-regular{{/if}} fa-gem"></i> {{#if bulanActive}}{{localize 'AWAKENED.BulanActive'}}{{else}}{{localize 'AWAKENED.BulanInactive'}}{{/if}}</a>{{/if}}
         <a class="ad-chip-x" data-ad-unslot="{{../list.key}}" data-item-id="{{id}}" title="{{localize 'AWAKENED.Remove'}}"><i class="fas fa-xmark"></i></a>
       </span>
